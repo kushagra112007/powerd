@@ -33,7 +33,7 @@ Measured under sustained multi-threaded OpenSSL `rsa2048` workloads comparing St
 | | **`powerd` Low-Power** | **5.12 W** | — | — | **-53.5% (-5.90 W)** |
 | **HP Pro Tower 280 G9**<br>*Intel Core i7-13700H (14C / 20T)*<br>Puppy Linux 6.1 (`intel_pstate`) | Performance (`35W` PL1) | 35.20 W | — | — | Baseline |
 | | **`powerd` Low-Power (14C)** | **11.06 W** | — | — | **-68.6% (-24.14 W)** |
-| **ASUS TUF Gaming A15 (FA507UV)**<br>*AMD Ryzen 7 8845HS (8C / 16T, H-Series, Zen 4+)*<br>CachyOS (`amd-pstate-epp` / `ryzenadj`) | Stock (Unclamped) | 28.67 W | 31,296.0 sign/s | 1,091.6 sign/s/W | Baseline |
+| **ASUS TUF Gaming A15 (FA507UV)**<br>*AMD Ryzen 7 8845HS (8C / 16T, H-Series, Zen 4)*<br>CachyOS (`amd-pstate-epp` / `ryzenadj`) | Stock (Unclamped) | 28.67 W | 31,296.0 sign/s | 1,091.6 sign/s/W | Baseline |
 | | **`powerd` Performance (`54W` Burst)** | **27.91 W** | **31,037.7 sign/s** | **1,112.1 sign/s/W** | **-2.7% (-0.76 W)** |
 | | **`powerd` Balanced (`15.5W` STAPM + EPP)** | **15.35 W** | **22,338.3 sign/s** | **1,455.3 sign/s/W** | **-46.5% (-13.32 W)** |
 | | **`powerd` Low-Power (`7.5W` STAPM, 6C)** | **7.45 W** | **7,118.7 sign/s** | **955.5 sign/s/W** | **-74.0% (-21.22 W)** |
