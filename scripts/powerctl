@@ -55,7 +55,7 @@ show_status() {
     echo "=========================================="
     echo " Active Mode  : $CURRENT"
     echo " Online Cores : $ONLINE"
-    echo " Package Draw : ${WATTS} W"
+    echo " CPU Draw     : ${WATTS} W"
     echo "=========================================="
 }
 
