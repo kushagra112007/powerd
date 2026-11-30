@@ -16,22 +16,42 @@ if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet powerd 2>
 fi
 killall powerd 2>/dev/null || true
 
-echo "==> Downloading powerd binary & CLI..."
+echo "==> Downloading powerd binary, CLI & battery prompt..."
 if ! curl $CURL_OPTS "https://github.com/$REPO/releases/latest/download/powerd" -o "$BIN_DIR/powerd" 2>/dev/null; then
     curl $CURL_OPTS "https://raw.githubusercontent.com/$REPO/main/bin/powerd-x86_64" -o "$BIN_DIR/powerd"
 fi
 curl $CURL_OPTS "https://raw.githubusercontent.com/$REPO/main/scripts/powerctl" -o "$BIN_DIR/powerctl"
-chmod 0755 "$BIN_DIR/powerd" "$BIN_DIR/powerctl"
+curl $CURL_OPTS "https://raw.githubusercontent.com/$REPO/main/scripts/powerd-prompt" -o "$BIN_DIR/powerd-prompt"
+chmod 0755 "$BIN_DIR/powerd" "$BIN_DIR/powerctl" "$BIN_DIR/powerd-prompt"
+
+echo "==> Installing Polkit rule for passwordless powerctl..."
+if [ -d /etc/polkit-1/rules.d ]; then
+    curl $CURL_OPTS "https://raw.githubusercontent.com/$REPO/main/polkit/49-powerd.rules" -o /etc/polkit-1/rules.d/49-powerd.rules
+    chmod 0644 /etc/polkit-1/rules.d/49-powerd.rules
+fi
+
+TARGET_USER="${SUDO_USER:-$USER}"
+if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ] && command -v gnome-shell >/dev/null 2>&1; then
+    USER_HOME=$(eval echo "~$TARGET_USER")
+    EXT_DIR="$USER_HOME/.local/share/gnome-shell/extensions/powerd-toggle@local"
+    echo "==> Installing 5-mode GNOME Shell extension for $TARGET_USER..."
+    mkdir -p "$EXT_DIR"
+    curl $CURL_OPTS "https://raw.githubusercontent.com/$REPO/main/gnome-extension/extension.js" -o "$EXT_DIR/extension.js"
+    curl $CURL_OPTS "https://raw.githubusercontent.com/$REPO/main/gnome-extension/metadata.json" -o "$EXT_DIR/metadata.json"
+    chown -R "$TARGET_USER:$TARGET_USER" "$EXT_DIR"
+fi
 
 mkdir -p "$STATE_DIR"
 chmod 0755 "$STATE_DIR"
 
 if [ -d /sys/devices/system/cpu ] && command -v modprobe >/dev/null 2>&1; then
     modprobe intel_rapl_msr 2>/dev/null || true
+    modprobe ryzen_smu 2>/dev/null || true
 fi
 
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
-    printf "%s\n" "[Unit]
+    printf "%s
+" "[Unit]
 Description=Zero-Dependency Static C Power Daemon
 After=multi-user.target
 Conflicts=power-profiles-daemon.service tlp.service
@@ -39,6 +59,7 @@ Conflicts=power-profiles-daemon.service tlp.service
 [Service]
 Type=simple
 ExecStartPre=-/sbin/modprobe intel_rapl_msr
+ExecStartPre=-/sbin/modprobe ryzen_smu
 ExecStart=/usr/local/bin/powerd
 Restart=on-failure
 RestartSec=2
@@ -49,19 +70,21 @@ WantedBy=multi-user.target" > /etc/systemd/system/powerd.service
     systemctl enable --now powerd
 else
     if [ -d /etc/init.d ]; then
-        printf "%s\n" "#!/bin/sh
-case \"\$1\" in
+        printf "%s
+" "#!/bin/sh
+case "\$1" in
     start)
         modprobe intel_rapl_msr 2>/dev/null || true
+        modprobe ryzen_smu 2>/dev/null || true
         /usr/local/bin/powerd >/var/log/powerd.log 2>&1 &
         ;;
     stop)
         killall powerd 2>/dev/null || true
         ;;
     restart)
-        \"\$0\" stop
+        "\$0" stop
         sleep 1
-        \"\$0\" start
+        "\$0" start
         ;;
 esac" > /etc/init.d/powerd
         chmod 0755 /etc/init.d/powerd
