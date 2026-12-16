@@ -37,7 +37,7 @@ static int read_sysfs_str(const char *path, char *buf, size_t len) {
     if (!f) return -1;
     if (!fgets(buf, len, f)) { fclose(f); return -1; }
     fclose(f);
-    buf[strcspn(buf, "\r\n")] = 0;
+    buf[strcspn(buf, " \t\r\n")] = 0;
     return 0;
 }
 
@@ -98,25 +98,28 @@ static double read_cpu_watts(void) {
 
     static unsigned long long prev_uj = 0;
     static struct timespec prev_ts = {0, 0};
+    static double last_watts = 0.0;
     unsigned long long cur_uj = 0;
     struct timespec cur_ts;
 
     FILE *f = fopen("/sys/class/powercap/intel-rapl:0/energy_uj", "r");
-    if (!f) return 0.0;
-    if (fscanf(f, "%llu", &cur_uj) != 1) { fclose(f); return 0.0; }
+    if (!f) return last_watts;
+    if (fscanf(f, "%llu", &cur_uj) != 1) { fclose(f); return last_watts; }
     fclose(f);
 
     clock_gettime(CLOCK_MONOTONIC, &cur_ts);
     if (prev_uj == 0 || cur_uj < prev_uj) {
         prev_uj = cur_uj;
         prev_ts = cur_ts;
-        return 0.0;
+        return last_watts;
     }
     double dt = (cur_ts.tv_sec - prev_ts.tv_sec) + (cur_ts.tv_nsec - prev_ts.tv_nsec) / 1e9;
-    double watts = (dt > 0.05) ? ((double)(cur_uj - prev_uj) / 1e6) / dt : 0.0;
-    prev_uj = cur_uj;
-    prev_ts = cur_ts;
-    return watts;
+    if (dt >= 0.4) {
+        last_watts = ((double)(cur_uj - prev_uj) / 1e6) / dt;
+        prev_uj = cur_uj;
+        prev_ts = cur_ts;
+    }
+    return last_watts;
 }
 
 static int is_on_ac(void) {
@@ -144,6 +147,40 @@ static void set_online_cores(int active_count) {
 if (active_count < 1) active_count = 1;
 if (active_count > total_cpus) active_count = total_cpus;
 char path[256];
+
+/* On Intel hybrid CPUs, prioritize E-cores ("Intel Atom") and park P-cores first */
+if (vendor == CPU_INTEL && active_count < total_cpus) {
+int is_ecore[256] = {0};
+int has_ecores = 0;
+for (int i = 1; i < total_cpus && i < 256; i++) {
+char ctype[64] = {0};
+snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/topology/core_type", i);
+FILE *cf = fopen(path, "r");
+if (cf) {
+if (fgets(ctype, sizeof(ctype), cf) && strstr(ctype, "Atom")) {
+is_ecore[i] = 1;
+has_ecores = 1;
+}
+fclose(cf);
+}
+}
+if (has_ecores) {
+int rem = active_count - 1;
+int online_map[256] = {0};
+for (int i = 1; i < total_cpus && i < 256 && rem > 0; i++) {
+if (is_ecore[i]) { online_map[i] = 1; rem--; }
+}
+for (int i = 1; i < total_cpus && i < 256 && rem > 0; i++) {
+if (!is_ecore[i]) { online_map[i] = 1; rem--; }
+}
+for (int i = 1; i < total_cpus && i < 256; i++) {
+snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/online", i);
+write_sysfs(path, online_map[i] ? "1" : "0");
+}
+return;
+}
+}
+
 for (int i = 1; i < total_cpus; i++) {
 snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/online", i);
 write_sysfs(path, (i < active_count) ? "1" : "0");
@@ -202,12 +239,12 @@ const char *epp = "balance_performance";
 const char *gov = "schedutil";
 
 if (strcmp(effective_mode, "ultra-low-power") == 0) {
-cores = (total_cpus >= 16) ? 4 : 4;
+cores = 4;
 watts = (vendor == CPU_INTEL) ? 8 : 5;
 epp = "power";
 gov = "powersave";
 } else if (strcmp(effective_mode, "low-power") == 0) {
-cores = (total_cpus >= 16) ? 6 : 6;
+cores = 6;
 watts = (vendor == CPU_INTEL) ? 12 : 7;
 epp = "balance_power";
 gov = "powersave";
@@ -243,6 +280,7 @@ write_sysfs(MODE_FILE, "auto\n");
 
 detect_hardware();
 
+int tick = 0;
 char last_effective[64] = {0};
 while (running) {
 char req_mode[64] = "auto";
@@ -253,7 +291,8 @@ if (strcmp(req_mode, "auto") == 0) {
 effective = is_on_ac() ? "balanced" : "low-power";
 }
 
-if (strcmp(effective, last_effective) != 0) {
+/* Apply immediately on mode change and re-enforce every 2s against asusd/DPTF */
+if (strcmp(effective, last_effective) != 0 || (tick % 4) == 0) {
 apply_profile(effective);
 snprintf(last_effective, sizeof(last_effective), "%s", effective);
 }
@@ -263,7 +302,8 @@ char wbuf[32];
 snprintf(wbuf, sizeof(wbuf), "%.2f\n", w);
 write_sysfs(WATTS_FILE, wbuf);
 
-sleep(2);
+tick++;
+usleep(500000);
 }
 return 0;
 }
