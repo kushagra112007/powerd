@@ -42,7 +42,7 @@ Measured under sustained multi-threaded OpenSSL `rsa2048` workloads comparing St
 
 *(Note: Because the `FX607VJR` has no enabled iGPU, the discrete RTX 3050 adds ~6–8 W baseline idle draw to total battery wattage. `*` = `energy_uj` is `0400` root-only on stock Ubuntu/Debian kernels when `powerd` is stopped.)*
 
-### 2. Cross-Platform Power & Performance Per Watt Scaling 
+### 2. Cross-Platform Power & Performance-Per-Watt Scaling
 
 | Platform & Silicon | Profile | Sustained Power | RSA-2048 Sign Speed | Efficiency (Sign/s per Watt) | Power Delta vs. Stock |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -51,7 +51,7 @@ Measured under sustained multi-threaded OpenSSL `rsa2048` workloads comparing St
 | | **`powerd` Low-Power (`10W` PL1, 8C)** | **10.00 W** | **1,638.0 sign/s** | **163.8 sign/s/W** | **-61.4% (-15.90 W)** |
 | **HP ProBook 440 G9**<br>*Intel Core i5-1235U (2P+8E / 12T)*<br>BookwormPup64 (`intel_pstate`) | Stock (12T) | 11.02 W | — | — | Baseline |
 | | **`powerd` Low-Power** | **5.12 W** | — | — | **-53.5% (-5.90 W)** |
-| **HP Pro Tower 280 G9**<br>*Intel Core i7-13700H (14C / 20T)*<br>Puppy Linux 6.1 (`intel_pstate`) | Performance (`35W` PL1) | 35.20 W | — | — | Baseline |
+| **HP Pro Tower 280 G9**<br>*Intel Core i7-12700H (14C / 20T)*<br>Puppy Linux 6.1 (`intel_pstate`) | Performance (`35W` PL1) | 35.20 W | — | — | Baseline |
 | | **`powerd` Low-Power (14C)** | **11.06 W** | — | — | **-68.6% (-24.14 W)** |
 | **ASUS TUF Gaming A15 (FA507UV)**<br>*AMD Ryzen 7 8845HS (8C / 16T, H-Series, Zen 4)*<br>CachyOS (`amd-pstate-epp` / `ryzenadj`) | Stock (Unclamped) | 28.67 W | 31,296.0 sign/s | 1,091.6 sign/s/W | Baseline |
 | | **`powerd` Performance (`54W` Burst)** | **27.91 W** | **31,037.7 sign/s** | **1,112.1 sign/s/W** | **-2.7% (-0.76 W)** |
@@ -71,21 +71,26 @@ v1.1 (sysfs RAPL only, default tau) -> 25.04 W | 25.01 W | 25.02 W | 24.97 W | 2
 v1.2.0 (MSR + MMIO RAPL, 1s tau)    -> 15.06 W | 15.02 W | 15.00 W | 15.00 W | 15.00 W
 ```
 
-Intel Core i5-1235U (HP ProBook 440 G9 — BookwormPup64)
+<details>
+<summary>Additional Raw Hardware Verification Logs</summary>
 
+#### Intel Core i5-1235U (HP ProBook 440 G9 — BookwormPup64)
+```text
 [powerctl] Mode switched to: low-power
 Online Cores : 0,2,4-11
 RAPL PL1 uW  : 6000000
 BEFORE powerd (Load) : 11016 mW
 AFTER  powerd (Load) : 5118 mW
+```
 
-Intel Core i7-12700H (HP Pro Tower 280 G9 — Puppy Linux 6.1.148 (Bookworm64) )
-
+#### Intel Core i7-12700H (HP Pro Tower 280 G9 — Puppy Linux 6.1.148 Bookworm64)
+```text
 [low-power]   Cores=0,2,4,6,8,10,12,14,16-19 | PL1=6000000 uW  | 15s Load Avg=11.06 W
 [performance] Cores=0-19                     | PL1=35000000 uW | EPP=performance | 15s Load Avg=35.20 W
+```
 
-AMD Ryzen 7 8845HS (ASUS TUF FA507UV — CachyOS)
-
+#### AMD Ryzen 7 8845HS (ASUS TUF FA507UV — CachyOS)
+```text
 [powerctl] Mode switched to: balanced
 Active Mode    : balanced (15.5W STAPM, amd-pstate-epp)
 Online Cores   : 16 / 16 threads
@@ -93,28 +98,39 @@ Ryzen 7 8845HS Stock Load   : 28,670 mW (31,296.0 sign/s)
 Ryzen 7 8845HS Balanced     : 15,350 mW (22,338.3 sign/s | +33.3% perf/W)
 Ryzen 7 8845HS Low-Power    :  7,450 mW ( 7,118.7 sign/s | 6C)
 Ryzen 7 8845HS Ultra-Low    :  5,350 mW ( 5,990.7 sign/s | 4C, boost OFF)
+```
+</details>
 
-Installation
+---
 
-Option 1: Download Executable Installer (Recommended — Works Offline)
+## Installation
 
-Download powerd-installer-x86_64.run from the Releases page, then run it:
+### Option 1: Download Executable Installer (Recommended — Works Offline)
 
+Download **`powerd-installer-x86_64.run`** from the [Releases page](https://github.com/kushagra112007/powerd/releases/latest), then run it:
+
+```sh
 chmod +x powerd-installer-x86_64.run
 ./powerd-installer-x86_64.run
+```
 
-(It auto elevates via pkexec or sudo, installs powerd, powerctl, powerd-prompt, Polkit rules for wheel/sudo, and the 6 mode GNOME Shell extension if GNOME is installed.)
+*(Auto-elevates via `pkexec` or `sudo`, installs `powerd`, `powerctl`, `powerd-prompt`, Polkit rules for `wheel`/`sudo`, and the 6-mode GNOME Shell extension if GNOME is installed.)*
 
-Option 2: One-Line curl Install
+### Option 2: One-Line `curl` Install
 
+```sh
 curl -4 -fL [https://raw.githubusercontent.com/kushagra112007/powerd/main/scripts/install.sh](https://raw.githubusercontent.com/kushagra112007/powerd/main/scripts/install.sh) | sudo sh
+```
 
-(Note: On GNOME Wayland, log out and back in once after installing so the 6-mode top-bar extension appears.)
+*(On GNOME Wayland, log out and back in once after installing so the 6-mode top-bar extension appears.)*
 
-Usage
+---
 
-powerctl accepts case-insensitive, multi-word, hyphenated, and shorthand aliases:
+## Usage
 
+`powerctl` accepts case-insensitive, multi-word, hyphenated, and shorthand aliases:
+
+```sh
 powerctl auto               # Automatic AC (balanced) / Battery (low-power) switching
 powerctl ultra-low-power    # 4T (E-cores first on Intel), 8W Intel / 5W AMD, EPP: power
 powerctl low-power          # 6T (E-cores first on Intel), 12W Intel / 7W AMD, EPP: balance_power
@@ -122,14 +138,27 @@ powerctl balanced           # All threads, 20W Intel / 15W AMD, EPP: balance_per
 powerctl performance        # All threads, 50W Intel / 54W AMD (recommended over USB-C PD on H-series)
 powerctl ultra-performance  # All threads unlocked, 115W/135W Intel / 100W AMD (high-wattage AC)
 powerctl status             # Display active mode, online cores, and live package wattage
+```
 
-You can also control the daemon directly without powerctl via /run/powerd/:
+| Canonical Mode | Accepted Aliases |
+| :--- | :--- |
+| `auto` | `auto`, `default` |
+| `ultra-low-power` | `ultra-low-power`, `ultra low power`, `ultra battery saver`, `super power saving mode`, `ultimate power saver`, `ultra`, `ultralow`, `ubs` |
+| `low-power` | `low-power`, `low power`, `low power mode`, `battery saver`, `low battery mode`, `low power saving mode`, `low`, `bs` |
+| `balanced` | `balanced`, `balanced mode`, `balance`, `bal` |
+| `performance` | `performance`, `performance mode`, `perf` |
+| `ultra-performance` | `ultra-performance`, `ultra performance`, `ultra performance mode`, `max`, `unlocked`, `turbo`, `up` |
 
+You can also control the daemon directly without `powerctl` via `/run/powerd/`:
+
+```sh
 echo balanced > /run/powerd/mode   # Switch active mode
 cat /run/powerd/watts               # Read live package power draw in Watts
+```
 
-Building from Source
+## Building from Source
 
+```sh
 # Portable static musl build (recommended — avoids glibc AVX-512 SIGILL)
 musl-gcc -O2 -static -march=x86-64 -mtune=generic -Wall -Wextra src/powerd.c -o bin/powerd-x86_64
 strip bin/powerd-x86_64
@@ -139,7 +168,8 @@ strip bin/powerd-x86_64
 
 # Native GLIBC build
 gcc -O2 -march=x86-64 -mtune=generic -Wall -Wextra src/powerd.c -o /usr/local/bin/powerd
+```
 
-License
+## License
 
-Licensed under the MIT License.
+Licensed under the [MIT License](LICENSE).
