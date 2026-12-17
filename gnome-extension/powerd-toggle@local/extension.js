@@ -12,6 +12,7 @@ const MODES = [
     { label: "Low Power Mode", arg: "low-power", icon: "power-profile-power-saver-symbolic" },
     { label: "Balanced Mode", arg: "balanced", icon: "power-profile-balanced-symbolic" },
     { label: "Performance Mode", arg: "performance", icon: "power-profile-performance-symbolic" },
+    { label: "Ultra Performance Mode", arg: "ultra-performance", icon: "speedometer-symbolic" },
 ];
 
 export default class PowerdToggleExtension extends Extension {
@@ -20,9 +21,10 @@ export default class PowerdToggleExtension extends Extension {
             let [ok, contents] = GLib.file_get_contents("/run/powerd/mode");
             if (ok) {
                 let mode = new TextDecoder().decode(contents).trim();
-                if (mode === "ultra" || mode === "ultralow") return "ultra-low-power";
-                if (mode === "low") return "low-power";
+                if (mode === "ultra" || mode === "ultralow" || mode === "ubs") return "ultra-low-power";
+                if (mode === "low" || mode === "bs") return "low-power";
                 if (mode === "perf") return "performance";
+                if (mode === "max" || mode === "turbo" || mode === "unlocked" || mode === "up") return "ultra-performance";
                 if (mode) return mode;
             }
         } catch (_e) {}
