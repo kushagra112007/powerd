@@ -17,7 +17,7 @@ typedef enum { CPU_AMD, CPU_INTEL } cpu_vendor_t;
 static volatile sig_atomic_t running = 1;
 static cpu_vendor_t vendor = CPU_AMD;
 static int total_cpus = 16;
-static char amd_hwmon_power[256] = {0};
+static char amd_hwmon_power[512] = {0};
 
 static void handle_sig(int sig) {
     (void)sig;
@@ -63,19 +63,19 @@ static void detect_hardware(void) {
             struct dirent *ent;
             while ((ent = readdir(d)) != NULL) {
                 if (strncmp(ent->d_name, "hwmon", 5) != 0) continue;
-                char name_path[256], name_val[64];
+                char name_path[512], name_val[64];
                 snprintf(name_path, sizeof(name_path), "/sys/class/hwmon/%s/name", ent->d_name);
                 if (read_sysfs_str(name_path, name_val, sizeof(name_val)) == 0) {
                     if (strcmp(name_val, "amdgpu") == 0 || strcmp(name_val, "zenpower") == 0) {
-                        char p1[256];
+                        char p1[512];
                         snprintf(p1, sizeof(p1), "/sys/class/hwmon/%s/power1_average", ent->d_name);
                         if (access(p1, R_OK) == 0) {
-                            strcpy(amd_hwmon_power, p1);
+                            snprintf(amd_hwmon_power, sizeof(amd_hwmon_power), "%s", p1);
                             break;
                         }
                         snprintf(p1, sizeof(p1), "/sys/class/hwmon/%s/power1_input", ent->d_name);
                         if (access(p1, R_OK) == 0) {
-                            strcpy(amd_hwmon_power, p1);
+                            snprintf(amd_hwmon_power, sizeof(amd_hwmon_power), "%s", p1);
                             break;
                         }
                     }
@@ -129,7 +129,7 @@ static int is_on_ac(void) {
     int ac = 0;
     while ((ent = readdir(d)) != NULL) {
         if (ent->d_name[0] == '.') continue;
-char type_p[256], on_p[256], type_v[32], on_v[16];
+char type_p[512], on_p[512], type_v[32], on_v[16];
 snprintf(type_p, sizeof(type_p), "/sys/class/power_supply/%s/type", ent->d_name);
 if (read_sysfs_str(type_p, type_v, sizeof(type_v)) == 0 && strcmp(type_v, "Mains") == 0) {
 snprintf(on_p, sizeof(on_p), "/sys/class/power_supply/%s/online", ent->d_name);
