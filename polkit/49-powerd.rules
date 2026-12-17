@@ -1,7 +1,8 @@
 polkit.addRule(function(action, subject) {
-    if (action.id == "org.freedesktop.policykit.exec" &&
-        action.lookup("program") == "/usr/local/bin/powerctl" &&
-        subject.isInGroup("wheel")) {
+    if (action.id === "org.freedesktop.policykit.exec" &&
+        action.lookup("program") === "/usr/local/bin/powerctl" &&
+        (subject.isInGroup("wheel") || subject.isInGroup("sudo")) &&
+        subject.active) {
         return polkit.Result.YES;
     }
 });
