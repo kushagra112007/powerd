@@ -129,181 +129,192 @@ static int is_on_ac(void) {
     int ac = 0;
     while ((ent = readdir(d)) != NULL) {
         if (ent->d_name[0] == '.') continue;
-char type_p[512], on_p[512], type_v[32], on_v[16];
-snprintf(type_p, sizeof(type_p), "/sys/class/power_supply/%s/type", ent->d_name);
-if (read_sysfs_str(type_p, type_v, sizeof(type_v)) == 0 && strcmp(type_v, "Mains") == 0) {
-snprintf(on_p, sizeof(on_p), "/sys/class/power_supply/%s/online", ent->d_name);
-if (read_sysfs_str(on_p, on_v, sizeof(on_v)) == 0 && atoi(on_v) == 1) {
-ac = 1;
-break;
-}
-}
-}
-closedir(d);
-return ac;
+        char type_p[512], on_p[512], type_v[32], on_v[16];
+        snprintf(type_p, sizeof(type_p), "/sys/class/power_supply/%s/type", ent->d_name);
+        if (read_sysfs_str(type_p, type_v, sizeof(type_v)) == 0 && strcmp(type_v, "Mains") == 0) {
+            snprintf(on_p, sizeof(on_p), "/sys/class/power_supply/%s/online", ent->d_name);
+            if (read_sysfs_str(on_p, on_v, sizeof(on_v)) == 0 && atoi(on_v) == 1) {
+                ac = 1;
+                break;
+            }
+        }
+    }
+    closedir(d);
+    return ac;
 }
 
 static void set_online_cores(int active_count) {
-if (active_count < 1) active_count = 1;
-if (active_count > total_cpus) active_count = total_cpus;
-char path[256];
+    if (active_count < 1) active_count = 1;
+    if (active_count > total_cpus) active_count = total_cpus;
+    char path[256];
 
-/* On Intel hybrid CPUs, prioritize E-cores ("Intel Atom") and park P-cores first */
-if (vendor == CPU_INTEL && active_count < total_cpus) {
-int is_ecore[256] = {0};
-int has_ecores = 0;
-for (int i = 1; i < total_cpus && i < 256; i++) {
-char ctype[64] = {0};
-snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/topology/core_type", i);
-FILE *cf = fopen(path, "r");
-if (cf) {
-if (fgets(ctype, sizeof(ctype), cf) && strstr(ctype, "Atom")) {
-is_ecore[i] = 1;
-has_ecores = 1;
-}
-fclose(cf);
-}
-}
-if (has_ecores) {
-int rem = active_count - 1;
-int online_map[256] = {0};
-for (int i = 1; i < total_cpus && i < 256 && rem > 0; i++) {
-if (is_ecore[i]) { online_map[i] = 1; rem--; }
-}
-for (int i = 1; i < total_cpus && i < 256 && rem > 0; i++) {
-if (!is_ecore[i]) { online_map[i] = 1; rem--; }
-}
-for (int i = 1; i < total_cpus && i < 256; i++) {
-snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/online", i);
-write_sysfs(path, online_map[i] ? "1" : "0");
-}
-return;
-}
-}
+    /* On Intel hybrid CPUs, prioritize E-cores ("Intel Atom") and park P-cores first */
+    if (vendor == CPU_INTEL && active_count < total_cpus) {
+        int is_ecore[256] = {0};
+        int has_ecores = 0;
+        for (int i = 1; i < total_cpus && i < 256; i++) {
+            char ctype[64] = {0};
+            snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/topology/core_type", i);
+            FILE *cf = fopen(path, "r");
+            if (cf) {
+                if (fgets(ctype, sizeof(ctype), cf) && strstr(ctype, "Atom")) {
+                    is_ecore[i] = 1;
+                    has_ecores = 1;
+                }
+                fclose(cf);
+            }
+        }
+        if (has_ecores) {
+            int rem = active_count - 1;
+            int online_map[256] = {0};
+            for (int i = 1; i < total_cpus && i < 256 && rem > 0; i++) {
+                if (is_ecore[i]) { online_map[i] = 1; rem--; }
+            }
+            for (int i = 1; i < total_cpus && i < 256 && rem > 0; i++) {
+                if (!is_ecore[i]) { online_map[i] = 1; rem--; }
+            }
+            for (int i = 1; i < total_cpus && i < 256; i++) {
+                snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/online", i);
+                write_sysfs(path, online_map[i] ? "1" : "0");
+            }
+            return;
+        }
+    }
 
-for (int i = 1; i < total_cpus; i++) {
-snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/online", i);
-write_sysfs(path, (i < active_count) ? "1" : "0");
-}
+    for (int i = 1; i < total_cpus; i++) {
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/online", i);
+        write_sysfs(path, (i < active_count) ? "1" : "0");
+    }
 }
 
 static void set_cpufreq_profile(const char *epp, const char *fallback_gov) {
-char drv[64] = {0}, path[256];
-read_sysfs_str("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver", drv, sizeof(drv));
-int active_pstate = (strcmp(drv, "intel_pstate") == 0 || strcmp(drv, "amd-pstate-epp") == 0);
+    char drv[64] = {0}, path[256];
+    read_sysfs_str("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver", drv, sizeof(drv));
+    int active_pstate = (strcmp(drv, "intel_pstate") == 0 || strcmp(drv, "amd-pstate-epp") == 0);
 
-for (int i = 0; i < total_cpus; i++) {
-if (active_pstate) {
-snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_governor", i);
-write_sysfs(path, "powersave");
-snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/energy_performance_preference", i);
-write_sysfs(path, epp);
-} else {
-snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_governor", i);
-write_sysfs(path, fallback_gov);
-}
-}
+    for (int i = 0; i < total_cpus; i++) {
+        if (active_pstate) {
+            snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_governor", i);
+            write_sysfs(path, "powersave");
+            snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/energy_performance_preference", i);
+            write_sysfs(path, epp);
+        } else {
+            snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_governor", i);
+            write_sysfs(path, fallback_gov);
+        }
+    }
 }
 
 static void set_intel_rapl(int pl1_w, int pl2_w) {
-const char *domains[] = {
-"/sys/class/powercap/intel-rapl:0",
-"/sys/class/powercap/intel-rapl-mmio:0"
-};
-char path[256], buf[64];
-for (int i = 0; i < 2; i++) {
-snprintf(path, sizeof(path), "%s/enabled", domains[i]);
-write_sysfs(path, "1");
-snprintf(path, sizeof(path), "%s/constraint_0_power_limit_uw", domains[i]);
-snprintf(buf, sizeof(buf), "%lld", (long long)pl1_w * 1000000LL);
-write_sysfs(path, buf);
-snprintf(path, sizeof(path), "%s/constraint_1_power_limit_uw", domains[i]);
-snprintf(buf, sizeof(buf), "%lld", (long long)pl2_w * 1000000LL);
-write_sysfs(path, buf);
-}
+    const char *domains[] = {
+        "/sys/class/powercap/intel-rapl:0",
+        "/sys/class/powercap/intel-rapl-mmio:0"
+    };
+    char path[256], buf[64];
+    for (int i = 0; i < 2; i++) {
+        snprintf(path, sizeof(path), "%s/enabled", domains[i]);
+        write_sysfs(path, "1");
+        snprintf(path, sizeof(path), "%s/constraint_0_power_limit_uw", domains[i]);
+        snprintf(buf, sizeof(buf), "%lld", (long long)pl1_w * 1000000LL);
+        write_sysfs(path, buf);
+        snprintf(path, sizeof(path), "%s/constraint_1_power_limit_uw", domains[i]);
+        snprintf(buf, sizeof(buf), "%lld", (long long)pl2_w * 1000000LL);
+        write_sysfs(path, buf);
+    }
 }
 
 static void set_amd_smu(int watts) {
-char cmd[256];
-snprintf(cmd, sizeof(cmd),
-"ryzenadj --stapm-limit=%d --fast-limit=%d --slow-limit=%d >/dev/null 2>&1",
-watts * 1000, watts * 1000, watts * 1000);
-int rc = system(cmd);
-(void)rc;
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd),
+        "ryzenadj --stapm-limit=%d --fast-limit=%d --slow-limit=%d >/dev/null 2>&1",
+        watts * 1000, watts * 1000, watts * 1000);
+    int rc = system(cmd);
+    (void)rc;
 }
 
 static void apply_profile(const char *effective_mode) {
-int cores = total_cpus;
-int watts = 15;
-const char *epp = "balance_performance";
-const char *gov = "schedutil";
+    int cores = total_cpus;
+    int watts = 15;
+    int pl2_w = 20;
+    const char *epp = "balance_performance";
+    const char *gov = "schedutil";
 
-if (strcmp(effective_mode, "ultra-low-power") == 0) {
-cores = 4;
-watts = (vendor == CPU_INTEL) ? 8 : 5;
-epp = "power";
-gov = "powersave";
-} else if (strcmp(effective_mode, "low-power") == 0) {
-cores = 6;
-watts = (vendor == CPU_INTEL) ? 12 : 7;
-epp = "balance_power";
-gov = "powersave";
-} else if (strcmp(effective_mode, "performance") == 0) {
-cores = total_cpus;
-watts = (vendor == CPU_INTEL) ? 50 : 54;
-epp = "performance";
-gov = "performance";
-} else {
-cores = total_cpus;
-watts = (vendor == CPU_INTEL) ? 20 : 15;
-epp = "balance_performance";
-gov = "schedutil";
-}
+    if (strcmp(effective_mode, "ultra-low-power") == 0) {
+        cores = 4;
+        watts = (vendor == CPU_INTEL) ? 8 : 5;
+        pl2_w = watts + 5;
+        epp = "power";
+        gov = "powersave";
+    } else if (strcmp(effective_mode, "low-power") == 0) {
+        cores = 6;
+        watts = (vendor == CPU_INTEL) ? 12 : 7;
+        pl2_w = watts + 5;
+        epp = "balance_power";
+        gov = "powersave";
+    } else if (strcmp(effective_mode, "ultra-performance") == 0) {
+        cores = total_cpus;
+        watts = (vendor == CPU_INTEL) ? 115 : 100;
+        pl2_w = 135;
+        epp = "performance";
+        gov = "performance";
+    } else if (strcmp(effective_mode, "performance") == 0) {
+        cores = total_cpus;
+        watts = (vendor == CPU_INTEL) ? 50 : 54;
+        pl2_w = watts;
+        epp = "performance";
+        gov = "performance";
+    } else {
+        cores = total_cpus;
+        watts = (vendor == CPU_INTEL) ? 20 : 15;
+        pl2_w = watts + 5;
+        epp = "balance_performance";
+        gov = "schedutil";
+    }
 
-set_online_cores(cores);
-set_cpufreq_profile(epp, gov);
-if (vendor == CPU_INTEL) {
-set_intel_rapl(watts, (watts > 20) ? watts : watts + 5);
-} else {
-set_amd_smu(watts);
-}
+    set_online_cores(cores);
+    set_cpufreq_profile(epp, gov);
+    if (vendor == CPU_INTEL) {
+        set_intel_rapl(watts, pl2_w);
+    } else {
+        set_amd_smu(watts);
+    }
 }
 
 int main(void) {
-signal(SIGTERM, handle_sig);
-signal(SIGINT, handle_sig);
+    signal(SIGTERM, handle_sig);
+    signal(SIGINT, handle_sig);
 
-mkdir(STATE_DIR, 0755);
-if (access(MODE_FILE, F_OK) != 0) {
-write_sysfs(MODE_FILE, "auto\n");
-}
+    mkdir(STATE_DIR, 0755);
+    if (access(MODE_FILE, F_OK) != 0) {
+        write_sysfs(MODE_FILE, "auto\n");
+    }
 
-detect_hardware();
+    detect_hardware();
 
-int tick = 0;
-char last_effective[64] = {0};
-while (running) {
-char req_mode[64] = "auto";
-read_sysfs_str(MODE_FILE, req_mode, sizeof(req_mode));
+    int tick = 0;
+    char last_effective[64] = {0};
+    while (running) {
+        char req_mode[64] = "auto";
+        read_sysfs_str(MODE_FILE, req_mode, sizeof(req_mode));
 
-const char *effective = req_mode;
-if (strcmp(req_mode, "auto") == 0) {
-effective = is_on_ac() ? "balanced" : "low-power";
-}
+        const char *effective = req_mode;
+        if (strcmp(req_mode, "auto") == 0) {
+            effective = is_on_ac() ? "balanced" : "low-power";
+        }
 
-/* Apply immediately on mode change and re-enforce every 2s against asusd/DPTF */
-if (strcmp(effective, last_effective) != 0 || (tick % 4) == 0) {
-apply_profile(effective);
-snprintf(last_effective, sizeof(last_effective), "%s", effective);
-}
+        /* Apply immediately on mode change and re-enforce every 2s against asusd/DPTF */
+        if (strcmp(effective, last_effective) != 0 || (tick % 4) == 0) {
+            apply_profile(effective);
+            snprintf(last_effective, sizeof(last_effective), "%s", effective);
+        }
 
-double w = read_cpu_watts();
-char wbuf[32];
-snprintf(wbuf, sizeof(wbuf), "%.2f\n", w);
-write_sysfs(WATTS_FILE, wbuf);
+        double w = read_cpu_watts();
+        char wbuf[32];
+        snprintf(wbuf, sizeof(wbuf), "%.2f\n", w);
+        write_sysfs(WATTS_FILE, wbuf);
 
-tick++;
-usleep(500000);
-}
-return 0;
+        tick++;
+        usleep(500000);
+    }
+    return 0;
 }
