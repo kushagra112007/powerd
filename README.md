@@ -69,6 +69,7 @@ On 12th/13th Gen Intel H-series laptops, writing only `/sys/class/powercap/intel
 
 v1.1 (sysfs RAPL only, default tau) -> 25.04 W | 25.01 W | 25.02 W | 24.97 W | 25.00 W
 v1.2.0 (MSR + MMIO RAPL, 1s tau)    -> 15.06 W | 15.02 W | 15.00 W | 15.00 W | 15.00 W
+```
 
 Intel Core i5-1235U (HP ProBook 440 G9 — BookwormPup64)
 
